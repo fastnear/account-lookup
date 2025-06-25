@@ -12,7 +12,7 @@
     <link rel="stylesheet" href="./fonts/manrope.css" />
 
     <!-- import the webpage's javascript file -->
-    <script src="./script.js" defer></script>
+    <script src="./script.js" type="module" defer></script>
   </head>
   <body>
     <header>
@@ -50,100 +50,7 @@
           </button>
         </div>
 
-        <script id="template" type="x-tmpl-mustache">
-          <div class="root"><div class="sc-TFwJa eWVEKc App"><div class="ui container sc-jAaTju gkFlhh">
-              <div>
-                <div class="grid">
-                  <div class="grid-title">Account ID</div>
-                  <div class="grid-value">{{accountId}}</div>
-                </div>
-                <div class="grid">
-                  <div class="grid-title">Lockup account ID</div>
-                  <div class="grid-value">{{lockupAccountId}}</div>
-                </div>
-              </div>
-              <div class='grid'>
-                <div class='grid-title'>Total Balance</div>
-                <div class='grid-value'>{{ totalAmount }} <div class='near-icon'></div></div>
-              </div>
-
-                <div class='grid'>
-                  <div class='grid-title'>Owner's Balance</div>
-                  <div class='grid-value'>{{ ownerAccountBalance }}<div class='near-icon'/></div></div>
-                </div>
-
-                {{#lockupState}}
-                  <div class="grid">
-                    <div class="four wide computer seven wide mobile four wide tablet column title">Locked up amount<div
-                        class="sc-esjQYD gTrsiA trigger"></div>
-                    </div>
-                    <div class="six wide computer four wide mobile six wide tablet column">
-                      <div role="list" class="ui list sc-ifAKCX hmHZHq">{{ lockedAmount }} Ⓝ</div>
-                    </div>
-                  </div>
-                  <div class="grid">
-                    <div class="four wide computer seven wide mobile four wide tablet column title">Liquid amount (unlocked + rewards)<div
-                        class="sc-esjQYD gTrsiA trigger"></div>
-                    </div>
-                    <div class="six wide computer four wide mobile six wide tablet column">
-                      <div role="list" class="ui list sc-ifAKCX hmHZHq">{{ liquidAmount }} Ⓝ</div>
-                    </div>
-                  </div>
-                  <div class="grid">
-                    <div class="four wide computer seven wide mobile four wide tablet column title">Release start date</div>
-                    <div class="six wide computer four wide mobile six wide tablet column">
-                      <div role="list" class="ui list sc-ifAKCX hmHZHq">{{ lockupReleaseStartDate }}</div>
-                      {{#lockupState.hasBrokenTimestamp}}
-                        <div role="list" class="ui list sc-ifAKCX hmHZHq">
-                          (The lockup contract implementation
-                          <a href="https://github.com/near/core-contracts/pull/136" target="_blank">used to have an incorrect handling of the start date</a>,
-                          so it falled back to Phase 2 date. Most probably you have more tokens unlocked than you would expect; use them wisely!)
-                        </div>
-                      {{/lockupState.hasBrokenTimestamp}}
-                    </div>
-                  </div>
-                  <div class="grid">
-                    <div class="four wide computer seven wide mobile four wide tablet column title">Release duration</div>
-                    <div class="six wide computer four wide mobile six wide tablet column">
-                      <div role="list" class="ui list sc-ifAKCX hmHZHq">{{ lockupState.releaseDuration }} days</div>
-                    </div>
-                  </div>
-                  {{#lockupState.vestingInformation}}
-                    <div class="grid">
-                      <div class="four wide computer seven wide mobile four wide tablet column title">Vesting</div>
-                      <div class="six wide computer four wide mobile six wide tablet column">
-                        <div role="list" class="ui list sc-ifAKCX hmHZHq">{{ lockupState.vestingInformation }}</div>
-                      </div>
-                    </div>
-                  {{/lockupState.vestingInformation}}
-                {{/lockupState}}
-              </div>
-              </div>
-            </div></div>
-        </script>
-
         <div id="output"></div>
-        <script id="pool-template" type="x-tmpl-mustache">
-          <div class='staking-text'>Staking report</div>
-          {{#scannedNotDone}}
-          <p>Scanning pools {{scanned}} / {{totalPools}}...</p>
-          <progress id="file" max={{totalPools}} value={{scanned}}> 70% </progress>
-          {{/scannedNotDone}}
-          <table>
-            <tr>
-              <td>Pool Name</td>
-              <td>Staked from Owner Account</td>
-              <td>Staked from Lockup</td>
-            </tr>
-          {{#result}}
-            <tr>
-              <td>{{ accountId }}</td>
-              <td>{{ directBalance }}</td>
-              <td>{{ lockupBalance }}</td>
-            </tr>
-          {{/result}}
-          </table>
-        </script>
         <div id="loader"></div>
         <div id="error">Account does not exist</div>
         <div id="pools"></div>
