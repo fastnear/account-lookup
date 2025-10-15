@@ -120,7 +120,7 @@ async function viewLockupState(connection, contractId) {
       vestingInformation = { unvestedAmount, terminationStatus };
       break;
     default:
-      vestingInformation = "TODO";
+      vestingInformation = { type: "None", description: "No vesting information" };
       break;
   }
 
@@ -501,7 +501,16 @@ async function getLockedTokenAmount(lockupState) {
 }
 
 function formatVestingInfo(info) {
-  if (!info.hasOwnProperty("start")) return "TODO";
+  if (!info.hasOwnProperty("start")) {
+    if (info.type === "None") {
+      return info.description || "No vesting";
+    } else if (info.vestingHash) {
+      return "Vesting hash: " + Buffer.from(info.vestingHash).toString('hex').slice(0, 8) + "...";
+    } else if (info.unvestedAmount !== undefined) {
+      return `Unvested amount: ${nearAPI.utils.format.formatNearAmount(info.unvestedAmount.toString(), 2)} Ⓝ`;
+    }
+    return "Vesting information unavailable";
+  }
   const start = new Date(info.start.divn(NANOSECONDS_IN_MILLISECOND).toNumber());
   const cliff = new Date(info.cliff.divn(NANOSECONDS_IN_MILLISECOND).toNumber());
   const end = new Date(info.end.divn(NANOSECONDS_IN_MILLISECOND).toNumber());
