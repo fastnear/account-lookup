@@ -4,7 +4,12 @@ import * as nearAPI from "near-api-js";
 import BN from "bn.js";
 import sha256 from "js-sha256";
 import { decode } from "bs58";
+// Removed Mustache - using template literals instead
 const DOES_NOT_EXIST = " doesn't exist";
+
+function sleep(ms) {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
 
 // Time conversion constants
 const NANOSECONDS_IN_MILLISECOND = 1_000_000;
@@ -226,6 +231,7 @@ async function fetchPools(near, masterAccount) {
             args_base64: btoa("{}")
           });
 
+          const feeResult = JSON.parse(Buffer.from(fee.result).toString());
           const feeResult = JSON.parse(Buffer.from(fee.result, 'base64').toString());
           return {
             accountId,
@@ -233,6 +239,7 @@ async function fetchPools(near, masterAccount) {
             fee: `${(feeResult.numerator * 100) / feeResult.denominator}%`,
           };
         } catch (feeError) {
+          console.log(`Failed to fetch fee for ${accountId}:`, feeError.message);
           logger.log(`Failed to fetch fee for ${accountId}:`, feeError.message);
           // Still return the pool without fee info
           return {
@@ -242,6 +249,7 @@ async function fetchPools(near, masterAccount) {
           };
         }
       } catch (e) {
+        console.error(`Error processing pool ${accountId}:`, e);
         logger.error(`Error processing pool ${accountId}:`, e);
         return null;
       }
@@ -253,6 +261,11 @@ async function fetchPools(near, masterAccount) {
     // Filter out null results
     const poolsWithFee = poolResults.filter(pool => pool !== null);
 
+    console.log(`Finished processing pools. Got ${poolsWithFee.length} pools with data.`);
+    return poolsWithFee;
+
+  } catch (error) {
+    console.error("Error in fetchPools:", error);
     logger.log(`Finished processing pools. Got ${poolsWithFee.length} pools with data.`);
     return poolsWithFee;
 
@@ -326,6 +339,18 @@ async function updateStaking(near, accountId, lookupAccountId) {
   document.getElementById("loader").classList.add("active");
   document.getElementById("error").style.display = "none";
 
+  console.log("Starting updateStaking for:", accountId);
+  
+  // Use higher concurrency with API key, lower without
+  const concurrencyLimit = process.env.PARCEL_FASTNEAR_API_KEY ? 50 : 5;
+  console.log(`Using concurrency limit: ${concurrencyLimit}`);
+
+  try {
+    let masterAccount = await near.account(accountId);
+    console.log("Got master account, fetching pools...");
+
+    let pools = await fetchPools(near, masterAccount);
+    console.log("Got pools:", pools.length);
   logger.log("Starting updateStaking for:", accountId);
   
   // Use higher concurrency with API key, lower without
@@ -352,6 +377,7 @@ async function updateStaking(near, accountId, lookupAccountId) {
             account_id: pool.accountId,
             method_name: "get_account_total_balance",
             args_base64: btoa(JSON.stringify({ account_id: accountId }))
+          }).then(res => JSON.parse(Buffer.from(res.result).toString())).catch(() => "0")
           }).then(res => JSON.parse(Buffer.from(res.result, 'base64').toString())).catch(() => "0")
         ];
 
@@ -364,6 +390,8 @@ async function updateStaking(near, accountId, lookupAccountId) {
               account_id: pool.accountId,
               method_name: "get_account_total_balance",
               args_base64: btoa(JSON.stringify({ account_id: lookupAccountId }))
+            }).then(res => JSON.parse(Buffer.from(res.result).toString())).catch((lockupError) => {
+              console.log(`Failed to get lockup balance for ${pool.accountId}:`, lockupError.message);
             }).then(res => JSON.parse(Buffer.from(res.result, 'base64').toString())).catch((lockupError) => {
               logger.log(`Failed to get lockup balance for ${pool.accountId}:`, lockupError.message);
               return "0";
@@ -376,6 +404,7 @@ async function updateStaking(near, accountId, lookupAccountId) {
         const [directBalance, lockupBalance] = await Promise.all(balanceChecks);
         
         processedCount++;
+        console.log(`[${processedCount}/${pools.length}] ${pool.accountId} - Direct: ${directBalance}, Lockup: ${lockupBalance}`);
         logger.log(`[${processedCount}/${pools.length}] ${pool.accountId} - Direct: ${directBalance}, Lockup: ${lockupBalance}`);
 
         if (directBalance !== "0" || lockupBalance !== "0") {
@@ -388,6 +417,7 @@ async function updateStaking(near, accountId, lookupAccountId) {
         return null;
 
       } catch (balanceError) {
+        console.error(`Error getting balance for ${pool.accountId}:`, balanceError);
         logger.error(`Error getting balance for ${pool.accountId}:`, balanceError);
         processedCount++;
         return null;
@@ -585,6 +615,76 @@ async function lookup() {
   window.location.hash = inputAccountId;
 
   try {
+    const near = await nearAPI.connect(options);
+    console.log("Connected to NEAR");
+
+    let accountId = prepareAccountId(inputAccountId);
+    console.log("Prepared account ID:", accountId);
+
+    let lockupAccountId = "",
+      lockupAccountBalance = 0,
+      ownerAccountBalance = 0,
+      lockupReleaseStartTimestamp = new BN(0),
+      lockupState = null,
+      lockedAmount = 0;
+
+    document.getElementById("pools").innerHTML = "";
+
+    try {
+      console.log("Getting account state...");
+      let account = await near.account(accountId);
+      let state = await account.state();
+      ownerAccountBalance = state.amount;
+      console.log("Owner account balance:", ownerAccountBalance);
+
+      console.log("Looking up lockup...");
+      ({ lockupAccountId, lockupAccountBalance, lockupState } = await lookupLockup(near, accountId));
+      console.log("Lockup account ID:", lockupAccountId);
+      console.log("Lockup account balance:", lockupAccountBalance);
+
+      if (lockupState) {
+        console.log("Processing lockup state...");
+        lockupReleaseStartTimestamp = getStartLockupTimestamp(lockupState);
+        lockedAmount = await getLockedTokenAmount(lockupState);
+        lockupState.releaseDuration = lockupState.releaseDuration
+          .div(new BN("1000000000"))
+          .divn(60)
+          .divn(60)
+          .divn(24)
+          .toString(10);
+        lockupState.vestingInformation = formatVestingInfo(lockupState.vestingInformation);
+      }
+
+      console.log("Rendering template...");
+      document.getElementById("output").innerHTML = renderMainTemplate({
+        accountId,
+        lockupAccountId,
+        ownerAccountBalance: nearAPI.utils.format.formatNearAmount(ownerAccountBalance, 2),
+        lockedAmount: nearAPI.utils.format.formatNearAmount(lockedAmount.toString(), 2),
+        liquidAmount: nearAPI.utils.format.formatNearAmount(
+          new BN(lockupAccountBalance).sub(new BN(lockedAmount)).toString(),
+          2
+        ),
+        totalAmount: nearAPI.utils.format.formatNearAmount(
+          new BN(ownerAccountBalance).add(new BN(lockupAccountBalance)).toString(),
+          2
+        ),
+        lockupReleaseStartDate: new Date(lockupReleaseStartTimestamp.divn(1000000).toNumber()),
+        lockupState,
+      });
+
+      console.log("Starting staking update...");
+      await updateStaking(near, accountId, lockupAccountId);
+
+    } catch (error) {
+      console.error("Error in main lookup process:", error);
+      document.getElementById("error").style.display = "block";
+      document.getElementById("error").textContent = `Error: ${error.message}`;
+      document.getElementById("loader").classList.remove("active");
+    }
+
+  } catch (connectionError) {
+    console.error("Failed to connect to NEAR:", connectionError);
     // Create a custom connection to avoid the InMemorySigner issue
     let near;
     try {
