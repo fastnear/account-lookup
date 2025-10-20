@@ -20,8 +20,7 @@
       <div class="header-text">ACCOUNT LOOKUP</div>
     </header>
     <div class="title-site">
-      This is temporary tool to lookup account information while explorers and
-      wallets are catching up
+      Find delegations and lockups, fast
     </div>
 
     <div class="title-documentation">
@@ -34,7 +33,7 @@
     </div>
     <section>
       <div class="title-account">
-        Account ID OR Trust Wallet address OR Public key:
+        NEAR account or public key:
       </div>
       <form onsubmit="event.preventDefault(); lookup();">
         <div class="input-wrap">
@@ -44,6 +43,7 @@
             id="account"
             size="100"
             autocapitalize="off"
+            autofocus
           />
           <button type="submit" class="submit-button">
             <div class="search-icon"></div>
@@ -51,7 +51,6 @@
         </div>
 
         <!-- Templates moved to JavaScript functions -->
-
         <div id="output"></div>
         <div id="loader"></div>
         <div id="error">Account does not exist</div>
